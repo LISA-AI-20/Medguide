@@ -1,7 +1,5 @@
-// scan_screen.dart
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:camera/camera.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
 class ScanScreen extends StatefulWidget {
@@ -12,107 +10,77 @@ class ScanScreen extends StatefulWidget {
 }
 
 class _ScanScreenState extends State<ScanScreen> {
-  File? _selectedImage;
+  CameraController? _cameraController;
+  bool _cameraReady = false;
   bool _isScanning = false;
   String _scannedText = '';
   bool _showResult = false;
-  final ImagePicker _picker = ImagePicker();
-  final textRecognizer = TextRecognizer();
+  final TextRecognizer _textRecognizer = TextRecognizer();
 
-  Future<void> _pickImage(ImageSource source) async {
+  @override
+  void initState() {
+    super.initState();
+    _initCamera();
+  }
+
+  Future<void> _initCamera() async {
     try {
-      final XFile? pickedFile = await _picker.pickImage(
-        source: source,
-        maxWidth: 1800,
-        maxHeight: 1800,
-      );
-      
-      if (pickedFile != null) {
-        setState(() {
-          _selectedImage = File(pickedFile.path);
-          _showResult = false;
-          _scannedText = '';
-        });
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) {
+        setState(() => _cameraReady = false);
+        return;
       }
+      final camera = cameras.firstWhere(
+        (c) => c.lensDirection == CameraLensDirection.back,
+        orElse: () => cameras.first,
+      );
+      _cameraController = CameraController(camera, ResolutionPreset.high, enableAudio: false);
+      await _cameraController!.initialize();
+      if (!mounted) return;
+      setState(() => _cameraReady = true);
     } catch (e) {
-      _showToast('Error selecting image: $e');
+      setState(() => _cameraReady = false);
     }
   }
 
-  void _showImageSourceDialog() {
-    showModalBottomSheet(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.camera_alt),
-              title: const Text('Take Photo'),
-              onTap: () {
-                Navigator.pop(context);
-                _pickImage(ImageSource.camera);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library),
-              title: const Text('Choose from Gallery'),
-              onTap: () {
-                Navigator.pop(context);
-                _pickImage(ImageSource.gallery);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _scanPrescription() async {
-    if (_selectedImage == null) return;
-
+  Future<void> _captureAndScan() async {
+    if (!_cameraReady || _cameraController == null || _isScanning) return;
     setState(() {
       _isScanning = true;
       _showResult = false;
+      _scannedText = '';
     });
 
     try {
-      final inputImage = InputImage.fromFile(_selectedImage!);
-      final RecognizedText recognizedText = await textRecognizer.processImage(inputImage);
-      
+      final file = await _cameraController!.takePicture();
+      final inputImage = InputImage.fromFilePath(file.path);
+      final RecognizedText recognizedText = await _textRecognizer.processImage(inputImage);
+
       String text = recognizedText.text.trim();
       if (text.isEmpty) {
-        text = 'No readable text found in the image. Please try with a clearer image.';
+        text = 'No readable text found. Please try again with a clearer image.';
       }
 
+      if (!mounted) return;
       setState(() {
         _scannedText = text;
         _showResult = true;
         _isScanning = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _scannedText = 'Error scanning image. Please try again with a different image.';
+        _scannedText = 'Error scanning image. Please try again.';
         _showResult = true;
         _isScanning = false;
       });
     }
   }
 
-  void _showToast(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
-  }
-
   @override
   void dispose() {
-    textRecognizer.close();
+    _cameraController?.dispose();
+    _textRecognizer.close();
     super.dispose();
   }
 
@@ -163,116 +131,77 @@ class _ScanScreenState extends State<ScanScreen> {
                 padding: const EdgeInsets.all(20),
                 child: Column(
                   children: [
-                    GestureDetector(
-                      onTap: _showImageSourceDialog,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: const Color(0xFFe2e8f0),
-                            width: 2,
-                            style: BorderStyle.solid,
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: const Color(0xFFe2e8f0)),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.06),
+                            blurRadius: 6,
+                            offset: const Offset(0, 3),
                           ),
-                        ),
-                        padding: const EdgeInsets.all(40),
-                        child: Column(
+                        ],
+                      ),
+                      padding: const EdgeInsets.all(12),
+                      child: AspectRatio(
+                        aspectRatio: 3 / 4,
+                        child: Stack(
                           children: [
-                            Container(
-                              width: 70,
-                              height: 70,
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  colors: [Color(0xFFe0e7ff), Color(0xFFc7d2fe)],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
+                            if (_cameraReady && _cameraController != null)
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: CameraPreview(_cameraController!),
+                              )
+                            else
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFe2e8f0),
+                                  borderRadius: BorderRadius.circular(16),
                                 ),
-                                borderRadius: BorderRadius.circular(20),
+                                child: const Center(
+                                  child: Text('Camera not available'),
+                                ),
                               ),
-                              child: const Center(child: Text('📷', style: TextStyle(fontSize: 32))),
-                            ),
-                            const SizedBox(height: 20),
-                            const Text(
-                              'Tap to upload prescription',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF1e293b),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Supports JPG, PNG formats',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: Colors.grey.shade400,
+                            Positioned.fill(
+                              child: Container(
+                                margin: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: Colors.white.withOpacity(0.7), width: 2),
+                                ),
                               ),
                             ),
+                            if (_isScanning)
+                              const Positioned.fill(
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              ),
                           ],
                         ),
                       ),
                     ),
-                    if (_selectedImage != null) ...[
-                      const SizedBox(height: 20),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
-                        child: Image.file(
-                          _selectedImage!,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ],
                     const SizedBox(height: 20),
                     SizedBox(
                       width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: _selectedImage != null && !_isScanning ? _scanPrescription : null,
+                      child: ElevatedButton.icon(
+                        onPressed: _cameraReady && !_isScanning ? _captureAndScan : null,
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           backgroundColor: const Color(0xFF2563eb),
                           foregroundColor: Colors.white,
                           disabledBackgroundColor: Colors.grey.shade300,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(20),
                           ),
                         ),
-                        child: _isScanning
-                            ? Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white.withOpacity(0.8)),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  const Text(
-                                    'Scanning...',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : const Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.document_scanner_outlined),
-                                  SizedBox(width: 10),
-                                  Text(
-                                    'Scan Prescription',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                        icon: const Icon(Icons.camera_alt),
+                        label: const Text(
+                          'Capture',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                        ),
                       ),
                     ),
                     if (_showResult) ...[
@@ -281,8 +210,15 @@ class _ScanScreenState extends State<ScanScreen> {
                         width: double.infinity,
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(20),
                           border: Border.all(color: const Color(0xFFe2e8f0)),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.06),
+                              blurRadius: 6,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
                         ),
                         padding: const EdgeInsets.all(20),
                         child: Column(
@@ -297,7 +233,7 @@ class _ScanScreenState extends State<ScanScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 const Text(
-                                  'Scanned Text',
+                                  'Detected Text',
                                   style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,

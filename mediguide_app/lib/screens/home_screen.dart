@@ -1,11 +1,15 @@
-import 'package:flutter/material.dart';
 import 'dart:async';
-import 'hospitals_screen.dart';
-import 'doctors_screen.dart';
-import 'chatbot_screen.dart';
-import 'medicine_screen.dart';
-import 'pharmacy_screen.dart';
-import 'scan_screen.dart';
+
+import 'package:flutter/material.dart';
+
+import 'package:mediguide/data/medicine_data.dart';
+import 'package:mediguide/screens/chatbot_screen.dart';
+import 'package:mediguide/screens/doctors_screen.dart';
+import 'package:mediguide/screens/hospitals_screen.dart';
+import 'package:mediguide/screens/medicine_screen.dart';
+import 'package:mediguide/screens/pharmacy_screen.dart';
+import 'package:mediguide/screens/profile_screen.dart';
+import 'package:mediguide/screens/scan_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -69,6 +73,31 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _onSearch(String query) {
     final lowerQuery = query.toLowerCase();
+    final exactMedicine = findMedicineExact(query);
+    if (exactMedicine != null) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => MedicineScreen(
+            initialQuery: exactMedicine.name,
+            openMedicineName: exactMedicine.name,
+          ),
+        ),
+      );
+      return;
+    }
+
+    final looksLikeMedicine = kMedicines.any((m) => m.name.toLowerCase().contains(lowerQuery));
+    if (looksLikeMedicine) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => MedicineScreen(initialQuery: query),
+        ),
+      );
+      return;
+    }
+
     if (lowerQuery.contains('hospital')) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => const HospitalsScreen()));
     } else if (lowerQuery.contains('doctor')) {
@@ -81,7 +110,7 @@ class _HomeScreenState extends State<HomeScreen> {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => const ChatbotScreen(initialMessage: ''),
+          builder: (_) => ChatbotScreen(initialMessage: query),
         ),
       );
     }
@@ -142,15 +171,15 @@ class _HomeScreenState extends State<HomeScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
+                        const Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.show_chart,
                               color: Colors.white,
                               size: 32,
                             ),
-                            const SizedBox(width: 10),
-                            const Text(
+                            SizedBox(width: 10),
+                            Text(
                               'MediGuide',
                               style: TextStyle(
                                 color: Colors.white,
@@ -160,30 +189,49 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ],
                         ),
-                        Stack(
+                        Row(
                           children: [
+                            Stack(
+                              children: [
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withAlpha(51),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: IconButton(
+                                    icon: const Icon(Icons.notifications_outlined, color: Colors.white),
+                                    onPressed: _showNotification,
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 8,
+                                  right: 8,
+                                  child: Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: const BoxDecoration(
+                                      color: Colors.red,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(width: 10),
                             Container(
                               width: 42,
                               height: 42,
                               decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.2),
+                                color: Colors.white.withAlpha(51),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: IconButton(
-                                icon: const Icon(Icons.notifications_outlined, color: Colors.white),
-                                onPressed: _showNotification,
-                              ),
-                            ),
-                            Positioned(
-                              top: 8,
-                              right: 8,
-                              child: Container(
-                                width: 8,
-                                height: 8,
-                                decoration: const BoxDecoration(
-                                  color: Colors.red,
-                                  shape: BoxShape.circle,
-                                ),
+                                icon: const Icon(Icons.person_outline, color: Colors.white),
+                                onPressed: () {
+                                  Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen()));
+                                },
                               ),
                             ),
                           ],
@@ -193,7 +241,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 20),
                     Container(
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.95),
+                        color: Colors.white.withAlpha(242),
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: TextField(
@@ -272,6 +320,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       end: Alignment.bottomRight,
                     ),
                     borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withAlpha(15),
+                        blurRadius: 6,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
                   ),
                   padding: const EdgeInsets.all(20),
                   child: Row(
@@ -365,9 +420,9 @@ class _HomeScreenState extends State<HomeScreen> {
           border: Border.all(color: const Color(0xFFe2e8f0)),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 2,
-              offset: const Offset(0, 1),
+              color: Colors.black.withAlpha(15),
+              blurRadius: 6,
+              offset: const Offset(0, 3),
             ),
           ],
         ),
@@ -408,8 +463,15 @@ class _HomeScreenState extends State<HomeScreen> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFFe2e8f0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withAlpha(15),
+            blurRadius: 6,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       padding: const EdgeInsets.all(18),
       child: Row(

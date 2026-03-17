@@ -6,6 +6,10 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Camera access is required to scan prescriptions.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Location is used to show nearby hospitals and pharmacies.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Mediguide</string>
 	<key>CFBundleExecutable</key>
